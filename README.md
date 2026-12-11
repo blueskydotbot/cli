@@ -3,23 +3,10 @@
 # bsbot
 
 Manage your Bluesky bots and their `name.bluesky.bot` handles from the
-terminal: sign in with Bluesky, then claim, switch, verify and release handles.
-No dependencies, Node.js 22+.
+terminal. Sign in through your browser, then claim, switch, verify and release
+handles. The CLI runs on Node.js 22 or newer with zero runtime dependencies.
 
-Signing in happens in your browser, so no password ever goes through the
-terminal. Version `0.2.0` also includes the Automation label, bot checkups,
-directory listing edits from the terminal and CI, bundled starter templates
-and the free tools of Bluesky.bot.
-
-```bash
-npm install --global @blueskydotbot/cli
-bsbot login
-bsbot check weather
-bsbot claim weather.bsky.social weather
-bsbot verify weather
-```
-
-## Install
+## Install from npm
 
 The npm package is
 [`@blueskydotbot/cli`](https://www.npmjs.com/package/@blueskydotbot/cli); the
@@ -35,15 +22,40 @@ example `npx @blueskydotbot/cli login`). Other package managers work too:
 `pnpm dlx @blueskydotbot/cli`, `yarn dlx @blueskydotbot/cli` or
 `bunx @blueskydotbot/cli`.
 
-Requirements: macOS or Linux, Node.js 22 or later. No dependency.
+Requirements are macOS or Linux and Node.js 22 or later.
 
-## Release source
+After installing, check whether a name is free, then claim it for your bot.
 
-Use `npm view @blueskydotbot/cli dist-tags` to check the registry version and
-`bsbot --help` to see the commands in your installation. Compatible server
-endpoints ship before the CLI version that uses them. [Release procedure](RELEASING.md)
+```bash
+bsbot login
+bsbot check weather
+bsbot claim weather.bsky.social weather
+bsbot verify weather
+```
 
-## Usage
+## Try 0.2.0 from source
+
+Version `0.2.0` is ready to try from the `develop` branch while npm publication
+is pending. It adds `init` for starting a TypeScript or Python bot, `doctor`
+for checking its profile, and `label` for setting its Automation label. It
+also lets you edit directory listings and use the Bluesky.bot tools from a
+terminal or CI. [Full changelog](CHANGELOG.md)
+
+```sh
+git clone --branch develop https://github.com/blueskydotbot/cli.git bsbot
+cd bsbot
+npm ci
+npm run build
+node dist/bin.js --version
+node dist/bin.js init ../my-bluesky-bot --template typescript --no-git --yes
+```
+
+Run the built CLI with `node dist/bin.js <command>`. Use
+`npm view @blueskydotbot/cli dist-tags` to check the published version and
+`bsbot --help` to see the commands available in your installed copy.
+[Release procedure](RELEASING.md)
+
+## Commands in 0.2.0
 
 | Command | What it does |
 | --- | --- |
@@ -52,6 +64,7 @@ endpoints ship before the CLI version that uses them. [Release procedure](RELEAS
 | `whoami` | The account you are signed in as, and what the token may do |
 | `bots` | Your bots, their handle, and whether it is live |
 | `doctor [<bot>]` | The bot's checkup: what to fix in its disclosure and setup (every bot without `<bot>`; `--strict`, `--verbose`) |
+| `label <bot> on\|off` | Sets the bot's Automation label or opens the page where the bot can give consent |
 | `listing get <bot>` | The bot's directory listing |
 | `listing set <bot>` | Changes the listing from flags or `--file` (see below) |
 | `init [dir]` | Creates a local TypeScript or Python bot starter (see below) |
@@ -151,6 +164,10 @@ A token from before the listing existed cannot read or change it: run
 `bsbot login` again (`bsbot whoami` shows the token's scopes).
 
 ### Start a bot
+
+If you want to see a small bot before starting your own, the [Bluesky bot
+example](https://github.com/blueskydotbot/demo) shows how a few scheduled posts
+and link cards work with the AT Protocol client.
 
 ```bash
 bsbot init my-bot --template python
