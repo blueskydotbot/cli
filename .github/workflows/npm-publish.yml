@@ -1,0 +1,158 @@
+name: Publish CLI to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified tag to npm
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Verify on Node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the release tag
+        if: inputs.publish
+        run: |
+          version="$(jq -er '.version' package.json)"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
+                "$GITHUB_REF" != "refs/tags/v$version" ]]; then
+            echo "::error::Select the stable tag v$version from package.json."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/develop; then
+            echo "::error::The release tag must point to a commit on develop."
+            exit 1
+          fi
+          if ! grep -Fq "## [$version] - " CHANGELOG.md; then
+            echo "::error::Add the $version section to CHANGELOG.md."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+
+      - name: Install and test
+        run: |
+          npm ci --ignore-scripts
+          npm test
+
+      - name: Verify bundled template provenance
+        if: matrix.node == '24'
+        run: npm run templates:release
+
+      - name: Test the npm archive
+        run: |
+          package="$(jq -er '.name' package.json)"
+          work="$(mktemp -d "$RUNNER_TEMP/bsbot.XXXXXX")"
+          npm pack --json --pack-destination "$work" > "$work/pack.json"
+          archive="$(jq -er --arg package "$package" \
+            '(if type == "array" then .[0] else .[$package] end).filename' "$work/pack.json")"
+          tar -xzf "$work/$archive" -C "$work"
+          cli="$work/package/dist/bin.js"
+          test "$(node "$cli" --version)" = "$(jq -er '.version' package.json)"
+          node "$cli" init "$work/typescript" --template typescript --no-git --yes
+          node "$cli" init "$work/python" --template python --no-git --yes
+
+  publish:
+    name: Publish to npm
+    needs: verify
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    concurrency:
+      group: cli-npm-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+    steps:
+      - name: Check out the verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install npm and build dependencies
+        run: |
+          npm install --global npm@12.2.2 --ignore-scripts
+          npm ci --ignore-scripts
+
+      - name: Publish the package with provenance
+        run: |
+          package="$(jq -er '.name' package.json)"
+          version="$(jq -er '.version' package.json)"
+          work="$(mktemp -d "$RUNNER_TEMP/bsbot-release.XXXXXX")"
+          npm pack --json --pack-destination "$work" > "$work/pack.json"
+          integrity="$(jq -er --arg package "$package" '.[$package].integrity' "$work/pack.json")"
+          registry_url="$NPM_CONFIG_REGISTRY$(jq -rn --arg package "$package" '$package | @uri')"
+          curl --silent --show-error --fail --max-time 15 "$registry_url" > "$work/registry.json"
+          jq -e '.versions | type == "object"' "$work/registry.json" >/dev/null
+
+          if jq -e --arg version "$version" '.versions | has($version)' \
+              "$work/registry.json" >/dev/null; then
+            published="$(jq -er --arg version "$version" '.versions[$version].dist.integrity' "$work/registry.json")"
+            if [[ "$published" != "$integrity" ]]; then
+              echo "::error::$package@$version already exists with different contents."
+              exit 1
+            fi
+            echo "$package@$version is already published with the same integrity."
+            exit 0
+          fi
+
+          latest="$(jq -r '.["dist-tags"].latest // empty' "$work/registry.json")"
+          dist_tag=latest
+          if [[ -n "$latest" && "$(printf '%s\n' "$latest" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+            dist_tag="release-$(cut -d. -f1,2 <<< "$version")"
+          fi
+          current="$(jq -r --arg tag "$dist_tag" '.["dist-tags"][$tag] // empty' "$work/registry.json")"
+          if [[ -n "$current" && "$(printf '%s\n' "$current" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+            echo "::error::Publishing $version would move $dist_tag back from $current."
+            exit 1
+          fi
+
+          npm publish . --access public --tag "$dist_tag" --provenance
+
+          # Registry reads may lag behind the successful write.
+          for attempt in 1 2 3 4 5; do
+            if curl --silent --show-error --fail --max-time 15 -H 'Cache-Control: no-cache' "$registry_url" \
+                | jq -e --arg integrity "$integrity" --arg tag "$dist_tag" --arg version "$version" \
+                  '.versions[$version].dist.integrity == $integrity and .["dist-tags"][$tag] == $version' \
+                  >/dev/null; then
+              echo "Verified $package@$version on npm under $dist_tag."
+              exit 0
+            fi
+            sleep "$attempt"
+          done
+          echo "::error::The registry did not confirm the expected package integrity and dist-tag."
+          exit 1

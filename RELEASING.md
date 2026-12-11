@@ -1,27 +1,41 @@
 # Releasing
 
-How a maintainer publishes `@blueskydotbot/cli` (the `bsbot` command). The
-repository contains a trusted-publishing workflow, currently paused. This
-release preparation stores no npm credential and does not run that workflow.
+The **Publish CLI to npm** workflow publishes stable versions of
+`@blueskydotbot/cli` using npm Trusted Publishing. It runs on demand and uses
+the protected GitHub environment `npm` for the publish job.
 
-## Current release preparation
+## Publish a stable version
 
 Prepare the package from the reviewed `develop` source and give the release
-its actual publication date in the changelog. Use the npm registry readback
-below to confirm the published version and its metadata.
+its actual publication date in the changelog. Confirm that the server support
+is live in production (see [API compatibility](#api-compatibility)).
 
-The npm publication request does not authorize GitHub Actions, pull requests,
-pushes to `main` or `staging`, deployments, GitHub Releases or announcements.
-CI and publishing remain manual-only; repository Actions and Dependabot
-version pull requests remain paused. Do not dispatch the retained workflow:
-its manual path repairs release notes for an already published version and
-may post an announcement.
+1. Run **Publish CLI to npm** from `develop` with `publish` left off. This
+   checks the package on Node 22 and 24, including both starter templates.
 
-A version bump or a local tarball is not publication evidence. Publication
-still requires an authenticated maintainer route, deployed server support
-and the normal template release guard below. A registry `ENEEDAUTH` response
-must be resolved by the maintainer; it is not a reason to bypass lifecycle
-scripts or activate Actions. No credential belongs in these files or logs.
+   ```bash
+   gh workflow run npm-publish.yml --repo blueskydotbot/cli --ref develop
+   ```
+
+2. Push an annotated `vX.Y.Z` tag on the reviewed commit. The tag must match
+   `package.json` and contain the workflow. For `0.2.0`, run the workflow from
+   that tag with `publish` enabled.
+
+   ```bash
+   gh workflow run npm-publish.yml --repo blueskydotbot/cli --ref v0.2.0 -f publish=true
+   ```
+
+3. After the checks pass, a maintainer approves the `npm` deployment in the
+   GitHub Actions run. The job publishes with provenance and checks the
+   package integrity and dist-tag against the public registry. A re-run
+   accepts a published version only if its package integrity matches.
+
+The `publish.yml` workflow handles the GitHub Release and Bluesky announcement
+for a version already on npm. Those are separate manual actions.
+
+For `ENEEDAUTH`, check the npm Trusted Publisher settings below and the
+environment on the publish job. Keep credentials out of repository files
+and logs.
 
 ### Repository metadata on npm
 
@@ -99,9 +113,9 @@ as an available published command or templates pin that released CLI version.
 
 ## Historical workflow procedure
 
-The following workflow procedure is retained for future, separately approved
-automation. It is not the current release-preparation route and does not
-authorize a workflow dispatch, tag, `main` push, release or social post.
+This procedure describes the former tag-triggered release and is retained for
+reference. Use [Publish a stable version](#publish-a-stable-version) for the
+current manual workflow.
 
 1. Make sure everything the new version needs on the bluesky.bot server is
    already live in production (see [API compatibility](#api-compatibility)).
@@ -230,10 +244,10 @@ published.
   | --- | --- |
   | Organization or user | `blueskydotbot` |
   | Repository | `cli` |
-  | Workflow filename | `publish.yml` |
+  | Workflow filename | `npm-publish.yml` |
   | Environment name | `npm` |
 
-  Or `npm trust github @blueskydotbot/cli --repo blueskydotbot/cli --file publish.yml --env npm --allow-publish`,
+  Or `npm trust github @blueskydotbot/cli --repo blueskydotbot/cli --file npm-publish.yml --env npm --allow-publish`,
   checked with `npm trust list @blueskydotbot/cli`. A new configuration
   expires if no successful publish uses it within 2 days, and a
   typo only shows at publish time (`ENEEDAUTH`). `repository.url` in
