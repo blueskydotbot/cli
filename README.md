@@ -35,8 +35,7 @@ bsbot verify weather
 
 ## Try 0.2.0 from source
 
-Version `0.2.0` is ready to try from the `develop` branch while npm publication
-is pending. It adds `init` for starting a TypeScript or Python bot, `doctor`
+Version `0.2.0` adds `init` for starting a TypeScript or Python bot, `doctor`
 for checking its profile, and `label` for setting its Automation label. It
 also lets you edit directory listings and use the Bluesky.bot tools from a
 terminal or CI. [Full changelog](CHANGELOG.md)
