@@ -7,10 +7,9 @@ terminal: sign in with Bluesky, then claim, switch, verify and release handles.
 No dependencies, Node.js 22+.
 
 Signing in happens in your browser, so no password ever goes through the
-terminal. The `0.2.0` development candidate also adds your bots' checkup,
-directory listing edits (from a CI job too), bundled starters and the free
-tools of [Bluesky.bot](https://bluesky.bot). These new commands are documented
-below; they are not a claim that `0.2.0` is available on npm.
+terminal. Version `0.2.0` also includes the Automation label, bot checkups,
+directory listing edits from the terminal and CI, bundled starter templates
+and the free tools of Bluesky.bot.
 
 ```bash
 npm install --global @blueskydotbot/cli
@@ -40,13 +39,9 @@ Requirements: macOS or Linux, Node.js 22 or later. No dependency.
 
 ## Release source
 
-This README describes the unreleased `0.2.0` source. The npm registry check on
-18 November 2026 returned `latest: 0.1.1`, published on 17 November, with the
-Repository and Bugs links pointing to `blueskydotbot/cli`. Preparing or packing
-the `0.2.0` source does not publish it.
-Check `npm view @blueskydotbot/cli dist-tags` and your installed `bsbot --help`
-for availability. The server support must be deployed before a CLI version
-using it is published; see [RELEASING.md](RELEASING.md).
+Use `npm view @blueskydotbot/cli dist-tags` to check the registry version and
+`bsbot --help` to see the commands in your installation. Compatible server
+endpoints ship before the CLI version that uses them. [Release procedure](RELEASING.md)
 
 ## Usage
 
@@ -196,13 +191,9 @@ running anything. `init` only prints repository/secret setup steps: it never
 pushes, sets a secret or enables Actions. Workflows in these development
 snapshots are manual-only, and posting stays in dry-run mode by default.
 
-The bundled development snapshots are pinned to the complete Git trees listed
-in [`templates/manifest.json`](templates/manifest.json). Their standalone
-development source belongs to each template repository's `develop` branch;
-neither a development branch nor this bundle is a published template release.
-The CLI publication gate refuses them until each has a
-real immutable public tag whose tree matches the bundle; see
-[RELEASING.md](RELEASING.md#template-provenance).
+The bundled TypeScript and Python templates are pinned to their `v1.0.0`
+tags and exact commit IDs. Before publishing, the CLI checks each commit,
+file and executable bit against the bundled snapshot. [Template manifest](templates/manifest.json) · [Verification procedure](RELEASING.md#template-provenance)
 
 ### In CI
 

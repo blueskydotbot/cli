@@ -6,11 +6,9 @@ release preparation stores no npm credential and does not run that workflow.
 
 ## Current release preparation
 
-The `0.2.0` candidate is prepared from the reviewed `develop` source and marked
-unreleased in the changelog. The npm registry readback on 18 November 2026
-reported `latest: 0.1.1`, published on 17 November, with the Repository and Bugs
-links pointing to `blueskydotbot/cli`. This is evidence for `0.1.1`, not for a
-publication of the `0.2.0` candidate.
+Prepare the package from the reviewed `develop` source and give the release
+its actual publication date in the changelog. Use the npm registry readback
+below to confirm the published version and its metadata.
 
 The npm publication request does not authorize GitHub Actions, pull requests,
 pushes to `main` or `staging`, deployments, GitHub Releases or announcements.
@@ -28,8 +26,7 @@ scripts or activate Actions. No credential belongs in these files or logs.
 ### Repository metadata on npm
 
 npm's Repository and Bugs links come from the published version's metadata.
-The current published `0.1.1` has the corrected links. Both `package.json` and
-the packed `0.2.0` package must retain:
+Both `package.json` and the packed package must retain these links:
 
 ```json
 {
@@ -75,8 +72,8 @@ is unchanged.
 ## Template provenance
 
 `templates/manifest.json` pins each complete snapshot to a repository, immutable
-commit, file mode and SHA-256. The current snapshots are explicitly unpublished;
-no tag is assumed to exist. `npm run build` verifies the source snapshots and
+commit, file mode and SHA-256. The `0.2.0` snapshots use the published
+`v1.0.0` tags for both templates. `npm run build` verifies the source snapshots and
 encodes them in `dist/templates/*.json`, so `.gitignore` and nested workflow
 files survive npm packing. `npm run templates:check` verifies the local source
 trees without changing them. `init` validates the payload hashes and portable
@@ -176,7 +173,8 @@ still be on `main`.
 ## Versioning
 
 The public interface is: commands and options, the `--json` output and its
-error format, exit codes (0, 1, 2, and 3 for `doctor`), environment variables
+error format, exit codes (0, 1, 2, and 3 for `doctor` or required `label`
+consent), environment variables
 (`BSBOT_API_URL`, `BSBOT_CONFIG_DIR`, `BSBOT_TOKEN`), the credentials file
 location and the minimum Node.js version. Human-readable output is not. Removing or changing any of these is a
 major change; while the version starts with `0.`, it bumps the minor version

@@ -9,18 +9,12 @@ public interface.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Added
 
 - `bsbot label <bot> on|off` sets the Bluesky Automation label and links to
   the bot’s Disclosure tab when profile consent is required.
-
-## [0.2.0] - Unreleased
-
-This section describes the development candidate. Preparing this source or a
-local archive does not establish that `0.2.0` is available in the registry.
-
-### Added
-
 - `bsbot init` creates an offline TypeScript or Python starter, optionally
   prefills a private bot listing, initializes Git, and prints setup steps.
   It supports `--template`, `--bot`, `--no-git`, `--yes` and `--json`, never

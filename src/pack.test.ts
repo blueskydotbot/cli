@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import { decodeTemplate, TEMPLATE_NAMES } from "./templates.ts";
 
 const execute = promisify(execFile);
 
@@ -38,7 +39,16 @@ it("the npm tarball generates both complete starters outside the source checkout
       await readFile(path.join(root, "package/package.json"), "utf8"),
     );
     expect(pkg.dependencies).toBeUndefined();
-    for (const template of ["typescript", "python"]) {
+    for (const template of TEMPLATE_NAMES) {
+      const bundled = decodeTemplate(
+        JSON.parse(
+          await readFile(
+            path.join(root, "package", "dist", "templates", `${template}.json`),
+            "utf8",
+          ),
+        ),
+        template,
+      );
       const destination = path.join(root, `${template}-bot`);
       const result = await execute(
         process.execPath,
@@ -83,7 +93,9 @@ it("the npm tarball generates both complete starters outside the source checkout
       expect(await readdir(destination)).not.toContain("node_modules");
       expect(await readdir(destination)).not.toContain(".env");
       expect(await readdir(destination)).not.toContain(".git");
-      expect(result.stderr).toContain("unpublished development snapshot");
+      expect(result.stderr.includes("unpublished development snapshot")).toBe(
+        !bundled.provenance.published,
+      );
     }
   } finally {
     await rm(root, { recursive: true, force: true });

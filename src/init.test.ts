@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import {
   chmod,
+  copyFile,
   lstat,
   mkdir,
   mkdtemp,
@@ -81,7 +82,9 @@ describe("offline bundled init", () => {
         ).toBe("my-typescript-bot");
       expect(await readdir(dir)).not.toContain(".git");
       expect(context.fetch).not.toHaveBeenCalled();
-      expect(stderr()).toContain("unpublished development snapshot");
+      expect(stderr().includes("unpublished development snapshot")).toBe(
+        !bundled.provenance.published,
+      );
       expect(await readdir(dir)).not.toContain(".env");
     });
   }
@@ -380,10 +383,10 @@ describe("offline bundled init", () => {
 });
 
 describe("template integrity", () => {
-  async function payload() {
+  async function payload(template = "python") {
     return JSON.parse(
       await readFile(
-        new URL("../dist/templates/python.json", import.meta.url),
+        new URL(`../dist/templates/${template}.json`, import.meta.url),
         "utf8",
       ),
     );
@@ -410,6 +413,7 @@ describe("template integrity", () => {
       },
       (p: any) => {
         p.provenance.published = true;
+        p.provenance.ref = null;
       },
     ]) {
       const value = await payload();
@@ -419,9 +423,30 @@ describe("template integrity", () => {
   });
 
   it("blocks publishing development snapshots before making a Git network request", async () => {
+    await mkdir(path.join(root, "scripts"));
+    await mkdir(path.join(root, "dist/templates"), { recursive: true });
+    await writeFile(path.join(root, "package.json"), '{"type":"module"}');
+    const script = "scripts/verify-template-provenance.mjs";
+    for (const file of [script, "dist/templates.js"]) {
+      await copyFile(
+        new URL(`../${file}`, import.meta.url),
+        path.join(root, file),
+      );
+    }
+    for (const name of TEMPLATE_NAMES) {
+      const fixture = await payload(name);
+      fixture.provenance.published = name === "typescript";
+      fixture.provenance.ref = fixture.provenance.published
+        ? "refs/tags/v1.0.0"
+        : null;
+      await writeFile(
+        path.join(root, "dist", "templates", `${name}.json`),
+        JSON.stringify(fixture),
+      );
+    }
     await expect(
-      execute(process.execPath, ["scripts/verify-template-provenance.mjs"], {
-        cwd: path.resolve(import.meta.dirname, ".."),
+      execute(process.execPath, [script], {
+        cwd: root,
         env: { ...process.env, PATH: "" },
       }),
     ).rejects.toMatchObject({

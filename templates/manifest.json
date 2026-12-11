@@ -4,8 +4,8 @@
     "typescript": {
       "repository": "blueskydotbot/bot-template-typescript",
       "commit": "cfa1a7e8ea29092464878e98f979eb9888bed74f",
-      "ref": null,
-      "published": false,
+      "ref": "refs/tags/v1.0.0",
+      "published": true,
       "files": [
         {
           "path": ".env.example",
@@ -112,8 +112,8 @@
     "python": {
       "repository": "blueskydotbot/bot-template-python",
       "commit": "43b876ebbb3ae448ff563d0029f6a1a5d0a52f4e",
-      "ref": null,
-      "published": false,
+      "ref": "refs/tags/v1.0.0",
+      "published": true,
       "files": [
         {
           "path": ".env.example",
