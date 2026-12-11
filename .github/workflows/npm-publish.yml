@@ -143,8 +143,9 @@ jobs:
 
           npm publish . --access public --tag "$dist_tag" --provenance
 
-          # Registry reads may lag behind the successful write.
-          for attempt in 1 2 3 4 5; do
+          # npm can take several minutes to expose a newly published version.
+          readback_deadline=$((SECONDS + 300))
+          while (( SECONDS < readback_deadline )); do
             if curl --silent --show-error --fail --max-time 15 -H 'Cache-Control: no-cache' "$registry_url" \
                 | jq -e --arg integrity "$integrity" --arg tag "$dist_tag" --arg version "$version" \
                   '.versions[$version].dist.integrity == $integrity and .["dist-tags"][$tag] == $version' \
@@ -152,7 +153,7 @@ jobs:
               echo "Verified $package@$version on npm under $dist_tag."
               exit 0
             fi
-            sleep "$attempt"
+            sleep 10
           done
-          echo "::error::The registry did not confirm the expected package integrity and dist-tag."
+          echo "::error::npm accepted $package@$version, but the registry did not confirm the expected integrity and dist-tag within five minutes."
           exit 1
