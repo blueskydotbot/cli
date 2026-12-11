@@ -88,6 +88,9 @@ Handles
 
 Bots
   bots                     List your bots
+  label <bot> on|off [--no-browser]
+                           Set the Bluesky Automation label. Opens the
+                           Disclosure tab when profile consent is needed.
   doctor [<bot>] [--strict] [--verbose]
                            The bot's checkup (every bot without <bot>);
                            exit code 3 when a check fails (or warns, with
@@ -126,7 +129,7 @@ Options
   -v, --version            The version
 
 BSBOT_TOKEN, when set, is used instead of the saved token (for CI).
-Exit codes: 0 done, 1 error, 2 usage mistake, 3 doctor found a check to fix.
+Exit codes: 0 done, 1 error, 2 usage mistake, 3 a check failed or consent is required.
 `;
 
 const OPTIONS = {
@@ -706,6 +709,59 @@ async function selectInitBot(ctx: Context): Promise<string | undefined> {
   return value;
 }
 
+async function label(ctx: Context): Promise<number> {
+  const [bot, state] = ctx.args;
+  if (
+    ctx.args.length !== 2 ||
+    !bot?.trim() ||
+    (state !== "on" && state !== "off")
+  ) {
+    throw new UsageError(
+      "Usage: bsbot label <bot> on|off [--no-browser] [--json].",
+    );
+  }
+  const unsupported = Object.keys(ctx.values).find(
+    (key) => key !== "api-url" && key !== "json" && key !== "no-browser",
+  );
+  if (unsupported) {
+    throw new UsageError(`bsbot label does not support --${unsupported}.`);
+  }
+
+  const { api } = await signedIn(ctx);
+  const did = await resolveDid(ctx, api, 0);
+  try {
+    const { outcome } = await api.setAutomationLabel(did, state === "on");
+    print(
+      ctx,
+      { outcome },
+      outcome === "unchanged"
+        ? `The Automation label is already ${state}.`
+        : `The Automation label is ${state}. It can take a minute to show on Bluesky.`,
+    );
+    return 0;
+  } catch (error) {
+    if (
+      !(error instanceof ApiError) ||
+      error.status !== 409 ||
+      error.code !== "consent_required"
+    ) {
+      throw error;
+    }
+    const consent = error.details.url;
+    const url = consent ?? dashboardUrl(ctx);
+    const message = consent
+      ? "Open this page to allow it once:"
+      : "Open your bot’s Disclosure tab to allow it once:";
+    ctx.io.stderr(
+      ctx.json
+        ? `${JSON.stringify({ error: { code: error.code, message, url } })}\n`
+        : `${message}\n\n  ${url}\n`,
+    );
+    if (consent && !ctx.values["no-browser"]) ctx.io.openBrowser(consent);
+    return 3;
+  }
+}
+
 async function tool(ctx: Context): Promise<number> {
   const slug = ctx.args[0];
   if (slug === undefined) {
@@ -814,6 +870,8 @@ async function command(ctx: Context, name: string): Promise<number> {
     }
     case "doctor":
       return doctor(ctx);
+    case "label":
+      return label(ctx);
     case "listing":
       return listing(ctx);
     case "tool":

@@ -9,6 +9,11 @@ public interface.
 
 ## [Unreleased]
 
+### Added
+
+- `bsbot label <bot> on|off` sets the Bluesky Automation label and links to
+  the bot’s Disclosure tab when profile consent is required.
+
 ## [0.2.0] - Unreleased
 
 This section describes the development candidate. Preparing this source or a

@@ -416,6 +416,114 @@ describe("the handle commands", () => {
   });
 });
 
+describe("bsbot label", () => {
+  const commandPath = `/me/bots/${encodeURIComponent(BOT.did)}/automation-label`;
+  const consentUrl = `${API}/manage/bots/weather-id?tab=disclosure`;
+  function needsConsent(url = consentUrl) {
+    routes[`POST ${commandPath}`] = () =>
+      json(409, { error: { code: "consent_required", url } });
+  }
+
+  it("sets the label by bot name with the signed-in token", async () => {
+    await signIn();
+    routes[`POST ${commandPath}`] = () => json(200, { outcome: "written" });
+    const client = io();
+    expect(await run(["label", "weather", "on"], client)).toBe(0);
+    expect(calls.map((call) => call.method)).toEqual(["GET", "POST"]);
+    expect(calls[1]).toMatchObject({
+      url: `${API}/api/v1${commandPath}`,
+      auth: `Bearer ${TOKEN}`,
+      body: { on: true },
+    });
+    expect(stdout()).toContain("The Automation label is on.");
+    expect(stdout()).not.toContain(TOKEN);
+    expect(stderr()).toBe("");
+    expect(client.openBrowser).not.toHaveBeenCalled();
+  });
+
+  it("accepts a DID directly, posts off and reports unchanged as JSON", async () => {
+    await signIn();
+    routes[`POST ${commandPath}`] = () => json(200, { outcome: "unchanged" });
+    expect(await run(["label", BOT.did, "off", "--json"], io())).toBe(0);
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        url: `${API}/api/v1${commandPath}`,
+        auth: `Bearer ${TOKEN}`,
+        body: { on: false },
+      },
+    ]);
+    expect(JSON.parse(stdout())).toEqual({ outcome: "unchanged" });
+  });
+
+  it("prints and opens the Disclosure link when consent is required", async () => {
+    await signIn();
+    needsConsent();
+    const client = io();
+    expect(await run(["label", BOT.did, "on"], client)).toBe(3);
+    expect(client.openBrowser).toHaveBeenCalledExactlyOnceWith(consentUrl);
+    expect(stderr()).toContain(
+      `Open this page to allow it once:\n\n  ${consentUrl}`,
+    );
+    expect(stdout()).toBe("");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("returns the consent URL as JSON with no browser launch when requested", async () => {
+    await signIn();
+    needsConsent();
+    const client = io();
+    expect(
+      await run(["label", BOT.did, "on", "--no-browser", "--json"], client),
+    ).toBe(3);
+    expect(JSON.parse(stderr())).toMatchObject({
+      error: { code: "consent_required", url: consentUrl },
+    });
+    expect(client.openBrowser).not.toHaveBeenCalled();
+    expect(stdout()).toBe("");
+  });
+
+  it.each([
+    "https://example.test/manage/bots/weather-id?tab=disclosure",
+    `${API}/cli/authorize?tab=disclosure`,
+    `${consentUrl}&next=other`,
+  ])("falls back to the dashboard for an unexpected consent URL", async (url) => {
+    await signIn();
+    needsConsent(url);
+    const client = io();
+    expect(await run(["label", BOT.did, "on"], client)).toBe(3);
+    expect(client.openBrowser).not.toHaveBeenCalled();
+    expect(stderr()).toContain(`  ${API}/manage\n`);
+    expect(stderr()).not.toContain(url);
+  });
+
+  it.each([
+    { args: ["weather"] },
+    { args: ["weather", "true"] },
+    { args: ["weather", "on", "--dry-run"] },
+  ])(
+    "rejects invalid arguments $args before calling the API",
+    async ({ args }) => {
+      expect(await run(["label", ...args], io())).toBe(2);
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it.each([200, 204])(
+    "reports a %s response without a confirmed outcome as an error",
+    async (status) => {
+      await signIn();
+      routes[`POST ${commandPath}`] = () =>
+        status === 204 ? new Response(null, { status }) : json(status, {});
+      expect(await run(["label", BOT.did, "off", "--json"], io())).toBe(1);
+      expect(JSON.parse(stderr())).toMatchObject({
+        error: { code: "bad_response" },
+      });
+      expect(stdout()).toBe("");
+    },
+  );
+});
+
 describe("bsbot directory", () => {
   it("passes the filters and prints the next page", async () => {
     routes["GET /bots?q=wea&verified=true&limit=1"] = () =>

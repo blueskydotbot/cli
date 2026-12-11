@@ -91,6 +91,21 @@ bot). Each checkup reads the bot's Bluesky profile, so the server allows 120
 an hour; checking every bot waits out a short `Retry-After` and stops,
 naming the bots left, when the wait would be over a minute.
 
+### The Automation label
+
+```bash
+bsbot label weather on
+bsbot label weather off --no-browser
+```
+
+Sign in with `bsbot login` and use the bot’s DID, handle, previous handle or
+short name. The command changes the bot’s Bluesky Automation self-label. If
+the bot needs to grant profile permission, the command prints the Disclosure
+link and exits with code `3`. It opens that link unless `--no-browser` is set.
+Sign in as the bot in the browser, then repeat the command. An already-applied
+change exits with `0`. With `--json`, the outcome goes to stdout and consent
+instructions are returned as an error object on stderr.
+
 ### The listing
 
 Deploy tokens accept a DID or a full handle; a full handle is resolved through

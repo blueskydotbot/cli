@@ -9,7 +9,7 @@ export const DEFAULT_API_URL = "https://bluesky.bot";
 /** The extra fields of an API error the CLI shows (`invalid_listing`…). */
 export const ERROR_DETAILS = ["field", "reason", "parameter", "scope"] as const;
 export type ErrorDetails = Partial<
-  Record<(typeof ERROR_DETAILS)[number], string>
+  Record<(typeof ERROR_DETAILS)[number] | "url", string>
 >;
 
 export class ApiError extends Error {
@@ -61,6 +61,28 @@ export function normalizeApiUrl(raw: string): string {
 }
 
 export type Fetch = typeof fetch;
+
+function automationConsentUrl(
+  value: unknown,
+  baseUrl: string,
+): string | undefined {
+  if (typeof value !== "string" || !URL.canParse(value)) return;
+  const url = new URL(value);
+  const prefix = new URL(`${baseUrl}/manage/bots/`);
+  const botId = url.pathname.slice(prefix.pathname.length);
+  if (
+    url.origin !== prefix.origin ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    !url.pathname.startsWith(prefix.pathname) ||
+    !/^[a-zA-Z0-9_-]+$/.test(botId) ||
+    url.search !== "?tab=disclosure"
+  ) {
+    return;
+  }
+  return url.href;
+}
 
 export type SwitchOutcome =
   | { status: "verified"; verifiedAt: string }
@@ -239,6 +261,10 @@ export class Api {
         const value = error?.[key];
         if (typeof value === "string") details[key] = value;
       }
+      if (response.status === 409 && error?.code === "consent_required") {
+        const url = automationConsentUrl(error.url, this.baseUrl);
+        if (url) details.url = url;
+      }
       throw new ApiError(
         response.status,
         typeof error?.code === "string" ? error.code : "http_error",
@@ -337,6 +363,23 @@ export class Api {
       "GET",
       `/me/bots/${encodeURIComponent(did)}/doctor`,
     );
+  }
+
+  async setAutomationLabel(did: string, on: boolean) {
+    const result = await this.call<{ outcome?: unknown }>(
+      "POST",
+      `/me/bots/${encodeURIComponent(did)}/automation-label`,
+      { on },
+    );
+    const outcome = result?.outcome;
+    if (outcome !== "written" && outcome !== "unchanged") {
+      throw new ApiError(
+        200,
+        "bad_response",
+        "The server did not confirm the Automation label change.",
+      );
+    }
+    return { outcome };
   }
 
   listing(did: string) {
